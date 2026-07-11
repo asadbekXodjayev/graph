@@ -1,0 +1,36 @@
+{
+  "name": "@graphforge/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src",
+    "clean": "rimraf .next .turbo"
+  },
+  "dependencies": {
+    "@graphforge/api-contracts": "workspace:*",
+    "@graphforge/core": "workspace:*",
+    "@graphforge/design-system": "workspace:*",
+    "@graphforge/layout": "workspace:*",
+    "@graphforge/plugin-flowchart": "workspace:*",
+    "@graphforge/renderer-svg": "workspace:*",
+    "next": "^15.1.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "y-protocols": "^1.0.6",
+    "yjs": "^13.6.20",
+    "zustand": "^5.0.14"
+  },
+  "devDependencies": {
+    "@graphforge/config": "workspace:*",
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.7.3"
+  }
+}

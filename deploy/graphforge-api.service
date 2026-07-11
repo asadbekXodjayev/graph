@@ -1,0 +1,22 @@
+# systemd unit for the GraphForge API.
+# Install: sudo cp deploy/graphforge-api.service /etc/systemd/system/
+#          sudo systemctl daemon-reload && sudo systemctl enable --now graphforge-api
+# Adjust WorkingDirectory / User / node path to your VM.
+
+[Unit]
+Description=GraphForge API (NestJS)
+After=network.target
+
+[Service]
+Type=simple
+# Absolute path to the built app on the VM:
+WorkingDirectory=/opt/graphforge/apps/api
+# `node` must be on PATH for this user, or use an absolute path (e.g. /usr/bin/node).
+ExecStart=/usr/bin/env node dist/main.js
+Restart=on-failure
+RestartSec=3
+Environment=NODE_ENV=production
+# Env (secrets, DATABASE_URL, CORS_ORIGINS) is loaded from apps/api/.env via dotenv.
+
+[Install]
+WantedBy=multi-user.target

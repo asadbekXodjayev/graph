@@ -1,0 +1,206 @@
+/*
+ * GraphForge design tokens — 3 tiers: primitive (--p-*) → semantic (--s-*) → component (--c-*).
+ * Accessible Soft-UI / Neumorphism: depth is carried by dual shadows on surfaces; text/icon/focus
+ * contrast is carried by INK tokens computed against the surface (never by shadow). Theme switches
+ * only tier-2 semantic values under [data-theme]; components read tier-3 only.
+ */
+
+:root {
+  /* ── Tier 1 — primitive ramps (raw, theme-agnostic) ── */
+  --p-porcelain-50: #f5f7fb;
+  --p-porcelain-100: #edf0f6;
+  --p-porcelain-200: #e4e7ee;
+  --p-porcelain-300: #d6dae4;
+  --p-porcelain-400: #c3c9d6;
+  --p-porcelain-500: #a9b0c0;
+
+  --p-graphite-1000: #14161b;
+  --p-graphite-900: #1e2127;
+  --p-graphite-850: #23262e;
+  --p-graphite-800: #292d36;
+  --p-graphite-700: #33384a;
+
+  --p-ink-900: #171a21;
+  --p-ink-600: #444b58;
+  --p-ink-300: #a2abbc;
+  --p-ink-050: #eef1f7;
+
+  --p-teal-700: #075258;
+  --p-teal-600: #0a6c74;
+  --p-teal-500: #0e838c;
+  --p-teal-400: #16a0aa;
+  --p-teal-300: #58c7ce;
+  --p-teal-100: #d6ecee;
+
+  --p-fern-600: #2f7a4d;
+  --p-fern-400: #4fa772;
+  --p-amber-700: #9a5b0b;
+  --p-amber-400: #e7a54a;
+  --p-vermilion-600: #b23a32;
+  --p-vermilion-400: #e06a62;
+  --p-slate-blue-600: #2c5a8a;
+  --p-slate-blue-400: #6699cc;
+
+  /* depth magnitudes */
+  --p-depth-1: 3px;
+  --p-depth-2: 6px;
+  --p-depth-3: 12px;
+
+  --p-font-ui: 'Hanken Grotesk', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
+    sans-serif;
+  --p-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', 'JetBrains Mono', monospace;
+}
+
+/* ── Tier 2 — semantic (LIGHT) ── */
+:root,
+:root[data-theme='light'] {
+  --s-bg: var(--p-porcelain-200);
+  --s-surface: var(--p-porcelain-200);
+  --s-surface-raised: var(--p-porcelain-100);
+  --s-surface-sunk: var(--p-porcelain-100);
+
+  --s-hilite: #ffffff;
+  --s-shadow: var(--p-porcelain-400);
+  --s-edge: #b7becc;
+
+  --s-ink: var(--p-ink-900);
+  --s-ink-muted: var(--p-ink-600);
+  --s-ink-on-accent: #ffffff;
+
+  --s-accent: var(--p-teal-600);
+  --s-accent-hover: var(--p-teal-500);
+  --s-accent-press: var(--p-teal-700);
+  --s-focus: var(--p-teal-700);
+
+  --s-success: var(--p-fern-600);
+  --s-warning: var(--p-amber-700);
+  --s-danger: var(--p-vermilion-600);
+  --s-info: var(--p-slate-blue-600);
+
+  --s-shadow-raised: var(--p-depth-2) var(--p-depth-2) var(--p-depth-3) var(--s-shadow),
+    calc(-1 * var(--p-depth-2)) calc(-1 * var(--p-depth-2)) var(--p-depth-3) var(--s-hilite);
+  --s-shadow-raised-sm: var(--p-depth-1) var(--p-depth-1) var(--p-depth-2) var(--s-shadow),
+    calc(-1 * var(--p-depth-1)) calc(-1 * var(--p-depth-1)) var(--p-depth-2) var(--s-hilite);
+  --s-shadow-pressed: inset var(--p-depth-1) var(--p-depth-1) var(--p-depth-2) var(--s-shadow),
+    inset calc(-1 * var(--p-depth-1)) calc(-1 * var(--p-depth-1)) var(--p-depth-2) var(--s-hilite);
+}
+
+/* ── Tier 2 — semantic (DARK) ── */
+:root[data-theme='dark'] {
+  --s-bg: var(--p-graphite-900);
+  --s-surface: var(--p-graphite-900);
+  --s-surface-raised: var(--p-graphite-850);
+  --s-surface-sunk: var(--p-graphite-1000);
+
+  --s-hilite: #2c313b; /* dark themes tint, never pure white */
+  --s-shadow: var(--p-graphite-1000);
+  --s-edge: #3b414d;
+
+  --s-ink: var(--p-ink-050);
+  --s-ink-muted: var(--p-ink-300);
+  --s-ink-on-accent: #04191b;
+
+  --s-accent: var(--p-teal-500);
+  --s-accent-hover: var(--p-teal-400);
+  --s-accent-press: var(--p-teal-600);
+  --s-focus: var(--p-teal-300);
+
+  --s-success: var(--p-fern-400);
+  --s-warning: var(--p-amber-400);
+  --s-danger: var(--p-vermilion-400);
+  --s-info: var(--p-slate-blue-400);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --s-bg: var(--p-graphite-900);
+    --s-surface: var(--p-graphite-900);
+    --s-surface-raised: var(--p-graphite-850);
+    --s-surface-sunk: var(--p-graphite-1000);
+    --s-hilite: #2c313b;
+    --s-shadow: var(--p-graphite-1000);
+    --s-edge: #3b414d;
+    --s-ink: var(--p-ink-050);
+    --s-ink-muted: var(--p-ink-300);
+    --s-ink-on-accent: #04191b;
+    --s-accent: var(--p-teal-500);
+    --s-accent-hover: var(--p-teal-400);
+    --s-accent-press: var(--p-teal-600);
+    --s-focus: var(--p-teal-300);
+    --s-success: var(--p-fern-400);
+    --s-warning: var(--p-amber-400);
+    --s-danger: var(--p-vermilion-400);
+    --s-info: var(--p-slate-blue-400);
+  }
+}
+
+/* ── Tier 3 — component ── */
+:root {
+  --c-font-family-ui: var(--p-font-ui);
+  --c-font-family-mono: var(--p-font-mono);
+
+  --c-text-2xs: 0.6875rem;
+  --c-text-xs: 0.75rem;
+  --c-text-sm: 0.8125rem;
+  --c-text-md: 0.9375rem;
+  --c-text-lg: 1.0625rem;
+  --c-text-xl: 1.375rem;
+  --c-text-2xl: 1.875rem;
+  --c-text-3xl: 2.5rem;
+  --c-leading-tight: 1.2;
+  --c-leading-body: 1.5;
+  --c-tracking-label: 0.02em;
+
+  --c-radius-sm: 8px;
+  --c-radius-md: 14px;
+  --c-radius-lg: 20px;
+  --c-radius-pill: 999px;
+
+  --c-space-1: 4px;
+  --c-space-2: 8px;
+  --c-space-3: 12px;
+  --c-space-4: 16px;
+  --c-space-6: 24px;
+  --c-space-8: 32px;
+
+  /* buttons */
+  --c-btn-min-h: 44px;
+  --c-btn-bg: var(--s-surface);
+  --c-btn-ink: var(--s-ink);
+  --c-btn-edge: var(--s-edge);
+  --c-btn-shadow: var(--s-shadow-raised-sm);
+  --c-btn-shadow-pressed: var(--s-shadow-pressed);
+  --c-btn-primary-bg: var(--s-accent);
+  --c-btn-primary-ink: var(--s-ink-on-accent);
+
+  /* canvas */
+  --c-canvas-bg: var(--s-surface-sunk);
+  --c-grid-dot: color-mix(in srgb, var(--s-ink) 22%, transparent);
+  --c-grid-dot-major: color-mix(in srgb, var(--s-ink) 34%, transparent);
+
+  /* graph elements (consumed by plugin token fallbacks) */
+  --c-node-fill: var(--s-surface-raised);
+  --c-node-stroke: var(--s-edge);
+  --c-node-ink: var(--s-ink);
+  --c-node-terminal-fill: var(--p-teal-100);
+  --c-node-decision-fill: #f5f1e3;
+  --c-edge-line: var(--s-ink-muted);
+
+  /* panels */
+  --c-panel-bg: var(--s-surface);
+  --c-panel-shadow: var(--s-shadow-raised);
+}
+
+:root[data-theme='dark'] {
+  --c-node-terminal-fill: #0c3a3e;
+  --c-node-decision-fill: #2b2a22;
+}
+
+/* Forced-colors / high-contrast: drop soft shadows, promote borders. */
+@media (forced-colors: active) {
+  :root {
+    --s-shadow-raised: none;
+    --s-shadow-raised-sm: none;
+    --s-shadow-pressed: none;
+  }
+}

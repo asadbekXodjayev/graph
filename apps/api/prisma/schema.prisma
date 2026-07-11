@@ -1,0 +1,71 @@
+// GraphForge database schema.
+// DEV uses SQLite for zero-setup local runs. PRODUCTION uses PostgreSQL on the GCP VM:
+// switch `provider` to "postgresql" and set DATABASE_URL accordingly (Bytes -> BYTEA is
+// automatic). The model shapes are identical across both.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String?
+  googleId     String?   @unique
+  name         String?
+  createdAt    DateTime  @default(now())
+  projects     Project[]
+}
+
+model Project {
+  id        String        @id @default(cuid())
+  title     String
+  pluginId  String
+  ownerId   String
+  owner     User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  snapshots YjsSnapshot[]
+  updates   YjsUpdate[]
+  links     ShareLink[]
+
+  @@index([ownerId])
+}
+
+model ShareLink {
+  id        String    @id @default(cuid())
+  projectId String
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  scope     String // "view" | "edit"
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([projectId])
+}
+
+model YjsSnapshot {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  state     Bytes
+  version   Int
+  createdAt DateTime @default(now())
+
+  @@index([projectId, version])
+}
+
+model YjsUpdate {
+  id        Int      @id @default(autoincrement())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  update    Bytes
+  createdAt DateTime @default(now())
+
+  @@index([projectId, id])
+}

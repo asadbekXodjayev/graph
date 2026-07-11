@@ -1,0 +1,21 @@
+{
+  "name": "@graphforge/design-system",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": ["*.css"],
+  "exports": {
+    "./tokens.css": "./src/tokens.css",
+    "./fonts.css": "./src/fonts.css"
+  },
+  "files": ["src"],
+  "scripts": {
+    "build": "echo \"design-system is buildless (ships CSS)\" && exit 0",
+    "typecheck": "echo \"no ts\" && exit 0",
+    "lint": "echo \"no ts\" && exit 0",
+    "clean": "rimraf .turbo"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1"
+  }
+}

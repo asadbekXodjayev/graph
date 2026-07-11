@@ -1,0 +1,100 @@
+.wrap {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--c-space-6);
+  background: radial-gradient(
+    120% 120% at 50% 0%,
+    color-mix(in srgb, var(--s-accent) 8%, var(--s-bg)),
+    var(--s-bg)
+  );
+}
+
+.card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-space-3);
+  padding: var(--c-space-8);
+  border-radius: var(--c-radius-lg);
+  background: var(--s-surface);
+  box-shadow: var(--s-shadow-raised);
+  border: 1px solid var(--s-edge);
+}
+
+.kicker {
+  margin: 0;
+  font-size: var(--c-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--c-tracking-label);
+  color: var(--s-accent);
+}
+.title {
+  margin: 0 0 var(--c-space-3);
+  font-size: var(--c-text-2xl);
+  letter-spacing: -0.02em;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--c-space-1);
+  font-size: var(--c-text-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--c-tracking-label);
+  color: var(--s-ink-muted);
+}
+.input {
+  padding: var(--c-space-3);
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--s-edge);
+  background: var(--s-surface-sunk);
+  box-shadow: var(--s-shadow-pressed);
+  color: var(--s-ink);
+  font-size: var(--c-text-md);
+  font-family: var(--c-font-family-ui);
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.error {
+  margin: 0;
+  padding: var(--c-space-2) var(--c-space-3);
+  border-radius: var(--c-radius-sm);
+  background: color-mix(in srgb, var(--s-danger) 12%, transparent);
+  color: var(--s-danger);
+  font-size: var(--c-text-sm);
+}
+
+.primary {
+  margin-top: var(--c-space-2);
+  min-height: var(--c-btn-min-h);
+  border-radius: var(--c-radius-md);
+  background: var(--s-accent);
+  color: var(--s-ink-on-accent);
+  font-weight: 600;
+  font-size: var(--c-text-md);
+  border: 1px solid var(--s-accent-press);
+  box-shadow: var(--s-shadow-raised-sm);
+  cursor: pointer;
+}
+.primary:active {
+  box-shadow: var(--s-shadow-pressed);
+}
+.primary:disabled {
+  cursor: not-allowed;
+  box-shadow: none;
+  filter: saturate(0.6);
+}
+
+.alt {
+  margin: var(--c-space-2) 0 0;
+  font-size: var(--c-text-sm);
+  color: var(--s-ink-muted);
+  text-align: center;
+}
+.link {
+  color: var(--s-accent);
+  font-weight: 600;
+}

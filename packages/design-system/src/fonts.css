@@ -1,0 +1,6 @@
+/*
+ * Font faces are loaded by the app (Next.js `next/font` or @fontsource) and mapped onto
+ * --p-font-ui / --p-font-mono. This file is a placeholder hook so the export exists;
+ * apps may import their own font sources. Fallback stacks in tokens.css keep text legible
+ * before webfonts load.
+ */
