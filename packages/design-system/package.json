@@ -10,9 +10,6 @@
   },
   "files": ["src"],
   "scripts": {
-    "build": "echo \"design-system is buildless (ships CSS)\" && exit 0",
-    "typecheck": "echo \"no ts\" && exit 0",
-    "lint": "echo \"no ts\" && exit 0",
     "clean": "rimraf .turbo"
   },
   "devDependencies": {
