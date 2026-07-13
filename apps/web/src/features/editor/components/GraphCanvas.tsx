@@ -1,6 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type WheelEvent as ReactWheelEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type WheelEvent as ReactWheelEvent,
+} from 'react';
 import {
   ORIGIN_USER,
   type GraphNode,
@@ -20,11 +28,36 @@ type Interaction =
   | { mode: 'pan'; lastScreen: Point }
   | { mode: 'drag'; nodeId: string; offset: Point };
 
+type Theme = 'light' | 'dark';
+
 function defaultLabel(pluginId: string, type: string): string {
   const plugin = registry.get(pluginId);
   const def = plugin?.nodeTypes.find((n) => n.type === type);
   const key = def?.label ?? '';
   return plugin?.i18n?.['en']?.[key] ?? type.split('.')[1] ?? type;
+}
+
+/** True when a keystroke targets an editable field — never hijack shortcuts there. */
+function isTextTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable;
+}
+
+/** True when a keystroke targets any interactive control — Space must still activate those. */
+function isInteractive(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    tag === 'BUTTON' ||
+    tag === 'A' ||
+    el.isContentEditable ||
+    el.getAttribute('role') === 'button'
+  );
 }
 
 export function GraphCanvas({ config }: { config: SessionConfig }) {
@@ -37,7 +70,18 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
   const [tool, setTool] = useState<'select' | 'connect'>('select');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [connectSource, setConnectSource] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>('light');
+  const [panReady, setPanReady] = useState(false); // Space held → pan cursor
   const interaction = useRef<Interaction>({ mode: 'none' });
+
+  // Latest values readable from stable window listeners without re-subscribing.
+  const spaceHeld = useRef(false);
+  const clipboard = useRef<GraphNode | null>(null);
+  const pasteOffset = useRef(0);
+  const selectedRef = useRef(selectedId);
+  selectedRef.current = selectedId;
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
 
   // Measure canvas.
   useEffect(() => {
@@ -51,6 +95,22 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Resolve the initial theme (stored preference → OS preference) after mount to avoid SSR mismatch.
+  useEffect(() => {
+    const stored = localStorage.getItem('gf-theme');
+    if (stored === 'light' || stored === 'dark') {
+      setTheme(stored);
+    } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      setTheme('dark');
+    }
+  }, []);
+
+  // Pin the theme explicitly on <html> so the design-system [data-theme] tokens apply.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('gf-theme', theme);
+  }, [theme]);
 
   // Announce identity once the provider exists.
   useEffect(() => {
@@ -83,6 +143,23 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
     [doc, viewport, size, pluginId],
   );
 
+  /** Insert a copy of `template` (fresh id) at a diagonal offset, then select it. */
+  const spawnFrom = useCallback(
+    (template: GraphNode, offset: number) => {
+      const id = crypto.randomUUID();
+      doc.addNode(
+        {
+          ...template,
+          id,
+          position: { x: template.position.x + offset, y: template.position.y + offset },
+        },
+        ORIGIN_USER,
+      );
+      setSelectedId(id);
+    },
+    [doc],
+  );
+
   const connect = useCallback(
     (source: string, target: string) => {
       if (source === target) return;
@@ -100,9 +177,117 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
     [doc],
   );
 
+  // ── Space (hold) → pan mode, like Figma. Middle-mouse also pans (handled in onPointerDown). ──
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && !isInteractive(e.target)) {
+        e.preventDefault(); // suppress page scroll
+        if (!spaceHeld.current) {
+          spaceHeld.current = true;
+          setPanReady(true);
+        }
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spaceHeld.current = false;
+        setPanReady(false);
+      }
+    };
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+    };
+  }, []);
+
+  // ── Keyboard shortcuts: undo/redo, cut/copy/paste, duplicate, delete, fit, tool + escape. ──
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTextTarget(e.target)) return;
+      const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
+      const sel = selectedRef.current;
+      const selNode = sel ? doc.getNode(sel) : undefined;
+
+      if (mod && key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) undo.redo();
+        else undo.undo();
+        return;
+      }
+      if (mod && key === 'y') {
+        e.preventDefault();
+        undo.redo();
+        return;
+      }
+      if (mod && key === 'c') {
+        if (selNode) clipboard.current = { ...selNode };
+        return;
+      }
+      if (mod && key === 'x') {
+        if (selNode) {
+          clipboard.current = { ...selNode };
+          doc.removeNode(selNode.id);
+          setSelectedId(null);
+        }
+        return;
+      }
+      if (mod && key === 'v') {
+        if (clipboard.current) {
+          e.preventDefault();
+          pasteOffset.current += 24;
+          spawnFrom(clipboard.current, pasteOffset.current);
+        }
+        return;
+      }
+      if (mod && key === 'd') {
+        e.preventDefault();
+        if (selNode) spawnFrom(selNode, 24);
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (!sel) return;
+        e.preventDefault();
+        if (doc.getNode(sel)) doc.removeNode(sel);
+        else if (doc.getEdge(sel)) doc.removeEdge(sel);
+        setSelectedId(null);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setConnectSource(null);
+        setTool('select');
+        setSelectedId(null);
+        return;
+      }
+      // Unmodified tool / view keys.
+      if (!mod && key === 'f') {
+        setViewport(fitView(doc.getNodes(), sizeRef.current.w, sizeRef.current.h));
+      } else if (!mod && key === 'v') {
+        setTool('select');
+        setConnectSource(null);
+      } else if (!mod && key === 'c') {
+        setTool('connect');
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [doc, undo, spawnFrom]);
+
   const onPointerDown = useCallback(
     ({ world, screen, event }: GraphPointerEvent) => {
       event.currentTarget.setPointerCapture(event.pointerId);
+
+      // Space-held or middle-mouse → pan from anywhere, regardless of what's under the cursor.
+      // NB: do NOT preventDefault() on this pointerdown — it suppresses subsequent pointer
+      // delivery to the captured element, which kills the drag. Page scroll is suppressed by
+      // the Space keydown handler; middle-mouse autoscroll is blocked by onMouseDown on <main>.
+      if (spaceHeld.current || event.button === 1) {
+        interaction.current = { mode: 'pan', lastScreen: screen };
+        return;
+      }
+
       const hit = svgRenderer.hitTest(scene, world);
 
       if (tool === 'connect') {
@@ -139,8 +324,12 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
       if (it.mode === 'drag') {
         doc.setNodePosition(it.nodeId, { x: world.x - it.offset.x, y: world.y - it.offset.y }, ORIGIN_USER);
       } else if (it.mode === 'pan') {
-        setViewport((vp) => panBy(vp, screen.x - it.lastScreen.x, screen.y - it.lastScreen.y));
+        // Capture the delta BEFORE mutating lastScreen: setViewport's updater is deferred, so
+        // if it read it.lastScreen it would see the just-assigned `screen` and pan by zero.
+        const dx = screen.x - it.lastScreen.x;
+        const dy = screen.y - it.lastScreen.y;
         it.lastScreen = screen;
+        setViewport((vp) => panBy(vp, dx, dy));
       }
     },
     [doc, provider],
@@ -173,26 +362,43 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
 
   const palette = registry.get(pluginId)?.palette?.[0]?.nodeTypes ?? [];
 
+  // After a button in the chrome is clicked, return focus to the canvas so Space pans
+  // immediately (keyboard users still activate via Space, since focus is on the button
+  // at keydown time — the blur only happens once the click resolves).
+  const blurButton = useCallback((e: ReactMouseEvent<HTMLElement>) => {
+    const t = e.target as HTMLElement;
+    if (t.tagName === 'BUTTON') t.blur();
+  }, []);
+
   return (
     <div className={styles.shell}>
-      <header className={styles.topbar}>
+      <header className={styles.topbar} onClick={blurButton}>
         <div className={styles.brand}>
           <span className={styles.logo}>GraphForge</span>
           <span className={styles.crumb}>{config.title}</span>
         </div>
         <div className={styles.tools}>
           <button className={styles.toolBtn} onClick={() => void binding.run()}>Auto-layout</button>
-          <button className={styles.toolBtn} onClick={() => undo.undo()}>Undo</button>
-          <button className={styles.toolBtn} onClick={() => undo.redo()}>Redo</button>
+          <button className={styles.toolBtn} title="Undo (Ctrl+Z)" onClick={() => undo.undo()}>Undo</button>
+          <button className={styles.toolBtn} title="Redo (Ctrl+Shift+Z)" onClick={() => undo.redo()}>Redo</button>
           <button
             className={`${styles.toolBtn} ${tool === 'connect' ? styles.toolBtnActive : ''}`}
+            title="Connect (C)"
             onClick={() => { setTool((t) => (t === 'connect' ? 'select' : 'connect')); setConnectSource(null); }}
           >
             {tool === 'connect' ? 'Connecting…' : 'Connect'}
           </button>
-          <button className={styles.toolBtn} onClick={() => setViewport(fitView(doc.getNodes(), size.w, size.h))}>Fit</button>
-          <button className={styles.toolBtn} onClick={() => setViewport((vp) => zoomAt(vp, viewportCenter(vp, size.w, size.h), 1.2))}>+</button>
-          <button className={styles.toolBtn} onClick={() => setViewport((vp) => zoomAt(vp, viewportCenter(vp, size.w, size.h), 1 / 1.2))}>−</button>
+          <button className={styles.toolBtn} title="Fit to view (F)" onClick={() => setViewport(fitView(doc.getNodes(), size.w, size.h))}>Fit</button>
+          <button className={styles.toolBtn} title="Zoom in" onClick={() => setViewport((vp) => zoomAt(vp, viewportCenter(vp, size.w, size.h), 1.2))}>+</button>
+          <button className={styles.toolBtn} title="Zoom out" onClick={() => setViewport((vp) => zoomAt(vp, viewportCenter(vp, size.w, size.h), 1 / 1.2))}>−</button>
+          <button
+            className={styles.toolBtn}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          >
+            {theme === 'dark' ? '☀' : '☾'}
+          </button>
         </div>
         <div className={styles.presence}>
           {provider &&
@@ -207,7 +413,7 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
         </div>
       </header>
 
-      <aside className={styles.palette}>
+      <aside className={styles.palette} onClick={blurButton}>
         <div className={styles.panelTitle}>Nodes</div>
         {palette.map((type) => (
           <button key={type} className={styles.nodeBtn} onClick={() => addNode(type)}>
@@ -215,12 +421,20 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
           </button>
         ))}
         <p className={styles.hint}>
-          Open this URL in a second tab to collaborate live. Drag on empty space to pan, scroll to
-          zoom.
+          Hold <kbd>Space</kbd> and drag (or middle-mouse drag) to pan, scroll to zoom. Shortcuts:
+          <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo·redo, <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>
+          copy·cut·paste, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Del</kbd> delete, <kbd>F</kbd> fit.
+          Open this URL in a second tab to collaborate live.
         </p>
       </aside>
 
-      <main ref={wrapRef} className={styles.canvasWrap}>
+      <main
+        ref={wrapRef}
+        className={`${styles.canvasWrap} ${panReady ? styles.panReady : ''}`}
+        onMouseDown={(e) => {
+          if (e.button === 1) e.preventDefault(); // suppress middle-click autoscroll
+        }}
+      >
         <GraphSvg
           scene={scene}
           viewport={viewport}

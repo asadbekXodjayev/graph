@@ -124,6 +124,14 @@
   box-shadow: var(--s-shadow-pressed);
 }
 
+/* Space held (or middle-mouse) → panning affordance. */
+.panReady {
+  cursor: grab;
+}
+.panReady:active {
+  cursor: grabbing;
+}
+
 .inspector {
   grid-column: 3;
   grid-row: 2;
@@ -146,6 +154,18 @@
   font-size: var(--c-text-sm);
   line-height: var(--c-leading-body);
   margin-top: var(--c-space-3);
+}
+.hint kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  margin: 0 1px;
+  border-radius: var(--c-radius-sm);
+  border: 1px solid var(--s-edge);
+  background: var(--s-surface-raised);
+  color: var(--s-ink);
+  font-family: var(--c-font-family-mono);
+  font-size: var(--c-text-2xs);
+  line-height: 1.4;
 }
 
 .fields {

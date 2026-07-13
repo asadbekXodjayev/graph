@@ -131,6 +131,13 @@
     --s-warning: var(--p-amber-400);
     --s-danger: var(--p-vermilion-400);
     --s-info: var(--p-slate-blue-400);
+
+    /* Tier-3 node fills are hard-coded literals (they can't reference a single semantic
+       ramp), so — unlike every --s-* token above — they do NOT auto-switch with the theme.
+       They must be re-declared here, mirroring the [data-theme='dark'] block, or Start/End
+       (terminal) and Decision nodes keep their light fills under white ink = invisible text. */
+    --c-node-terminal-fill: #0c3a3e;
+    --c-node-decision-fill: #2b2a22;
   }
 }
 
