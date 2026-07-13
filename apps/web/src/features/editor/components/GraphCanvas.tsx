@@ -26,9 +26,44 @@ import styles from './GraphCanvas.module.css';
 type Interaction =
   | { mode: 'none' }
   | { mode: 'pan'; lastScreen: Point }
-  | { mode: 'drag'; nodeId: string; offset: Point };
+  | { mode: 'drag'; nodeId: string; offset: Point }
+  | { mode: 'link'; sourceId: string };
 
 type Theme = 'light' | 'dark';
+
+/** World-space size of a node (with the same fallbacks the scene builder uses). */
+function nodeSize(n: GraphNode): { w: number; h: number } {
+  return { w: n.size?.width ?? 168, h: n.size?.height ?? 68 };
+}
+
+/** The four connection anchors (N/E/S/W midpoints of the node's bounding box). */
+function nodePorts(n: GraphNode): Point[] {
+  const { w, h } = nodeSize(n);
+  const { x, y } = n.position;
+  return [
+    { x: x + w / 2, y }, // top
+    { x: x + w, y: y + h / 2 }, // right
+    { x: x + w / 2, y: y + h }, // bottom
+    { x, y: y + h / 2 }, // left
+  ];
+}
+
+/** Topmost node whose bounding box (expanded by `margin`) contains the point. */
+function nodeAtPoint(nodes: GraphNode[], p: Point, margin: number): string | null {
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const n = nodes[i]!;
+    const { w, h } = nodeSize(n);
+    if (
+      p.x >= n.position.x - margin &&
+      p.x <= n.position.x + w + margin &&
+      p.y >= n.position.y - margin &&
+      p.y <= n.position.y + h + margin
+    ) {
+      return n.id;
+    }
+  }
+  return null;
+}
 
 function defaultLabel(pluginId: string, type: string): string {
   const plugin = registry.get(pluginId);
@@ -72,6 +107,8 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
   const [connectSource, setConnectSource] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>('light');
   const [panReady, setPanReady] = useState(false); // Space held → pan cursor
+  const [hoveredId, setHoveredId] = useState<string | null>(null); // node whose ports show
+  const [linkPreview, setLinkPreview] = useState<{ sourceId: string; from: Point; to: Point } | null>(null);
   const interaction = useRef<Interaction>({ mode: 'none' });
 
   // Latest values readable from stable window listeners without re-subscribing.
@@ -288,6 +325,20 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
         return;
       }
 
+      // Connection anchors: if the press lands on a visible port dot, start dragging an edge.
+      // Ports show for the hovered and selected nodes; the hit radius is constant on screen.
+      const hitR = 11 / viewport.zoom;
+      for (const nid of new Set([hoveredId, selectedId].filter(Boolean) as string[])) {
+        const n = doc.getNode(nid);
+        if (!n) continue;
+        const port = nodePorts(n).find((pt) => Math.hypot(world.x - pt.x, world.y - pt.y) <= hitR);
+        if (port) {
+          interaction.current = { mode: 'link', sourceId: nid };
+          setLinkPreview({ sourceId: nid, from: port, to: world });
+          return;
+        }
+      }
+
       const hit = svgRenderer.hitTest(scene, world);
 
       if (tool === 'connect') {
@@ -314,14 +365,16 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
         interaction.current = { mode: 'pan', lastScreen: screen };
       }
     },
-    [scene, tool, connectSource, connect, doc],
+    [scene, tool, connectSource, connect, doc, hoveredId, selectedId, viewport.zoom],
   );
 
   const onPointerMove = useCallback(
     ({ world, screen }: GraphPointerEvent) => {
       provider?.awareness.setLocalStateField('cursor', { x: world.x, y: world.y });
       const it = interaction.current;
-      if (it.mode === 'drag') {
+      if (it.mode === 'link') {
+        setLinkPreview((p) => (p ? { ...p, to: world } : p));
+      } else if (it.mode === 'drag') {
         doc.setNodePosition(it.nodeId, { x: world.x - it.offset.x, y: world.y - it.offset.y }, ORIGIN_USER);
       } else if (it.mode === 'pan') {
         // Capture the delta BEFORE mutating lastScreen: setViewport's updater is deferred, so
@@ -330,14 +383,28 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
         const dy = screen.y - it.lastScreen.y;
         it.lastScreen = screen;
         setViewport((vp) => panBy(vp, dx, dy));
+      } else {
+        // Idle hover: reveal the connection ports of the node under the cursor. A small margin
+        // keeps them reachable when the pointer sits right on a border dot.
+        const id = nodeAtPoint(doc.getNodes(), world, 12 / viewport.zoom);
+        setHoveredId((cur) => (cur === id ? cur : id));
       }
     },
-    [doc, provider],
+    [doc, provider, viewport.zoom],
   );
 
-  const onPointerUp = useCallback(() => {
-    interaction.current = { mode: 'none' };
-  }, []);
+  const onPointerUp = useCallback(
+    ({ world }: GraphPointerEvent) => {
+      const it = interaction.current;
+      if (it.mode === 'link') {
+        const target = nodeAtPoint(doc.getNodes(), world, 0);
+        if (target && target !== it.sourceId) connect(it.sourceId, target);
+        setLinkPreview(null);
+      }
+      interaction.current = { mode: 'none' };
+    },
+    [doc, connect],
+  );
 
   const onWheel = useCallback((event: ReactWheelEvent<SVGSVGElement>, world: Point) => {
     const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
@@ -421,7 +488,8 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
           </button>
         ))}
         <p className={styles.hint}>
-          Hold <kbd>Space</kbd> and drag (or middle-mouse drag) to pan, scroll to zoom. Shortcuts:
+          Hover a node and drag from one of its <strong>dots</strong> onto another node to connect
+          them. Hold <kbd>Space</kbd> and drag (or middle-mouse drag) to pan, scroll to zoom. Shortcuts:
           <kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> undo·redo, <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>X</kbd>/<kbd>V</kbd>
           copy·cut·paste, <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicate, <kbd>Del</kbd> delete, <kbd>F</kbd> fit.
           Open this URL in a second tab to collaborate live.
@@ -430,7 +498,7 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
 
       <main
         ref={wrapRef}
-        className={`${styles.canvasWrap} ${panReady ? styles.panReady : ''}`}
+        className={`${styles.canvasWrap} ${panReady ? styles.panReady : ''} ${linkPreview ? styles.linking : ''}`}
         onMouseDown={(e) => {
           if (e.button === 1) e.preventDefault(); // suppress middle-click autoscroll
         }}
@@ -446,6 +514,41 @@ export function GraphCanvas({ config }: { config: SessionConfig }) {
           onGraphPointerUp={onPointerUp}
           onGraphWheel={onWheel}
         >
+          {/* Live edge preview while dragging out of a connection port. */}
+          {linkPreview && (
+            <line
+              x1={linkPreview.from.x}
+              y1={linkPreview.from.y}
+              x2={linkPreview.to.x}
+              y2={linkPreview.to.y}
+              stroke="var(--s-accent)"
+              strokeWidth={1.75 / viewport.zoom}
+              strokeDasharray={`${6 / viewport.zoom} ${4 / viewport.zoom}`}
+              markerEnd="url(#gf-arrow)"
+              pointerEvents="none"
+            />
+          )}
+
+          {/* Connection anchor dots on the hovered / selected / link-source node. */}
+          {[...new Set([hoveredId, selectedId, linkPreview?.sourceId].filter(Boolean) as string[])].map(
+            (nid) => {
+              const n = doc.getNode(nid);
+              if (!n) return null;
+              return nodePorts(n).map((pt, i) => (
+                <circle
+                  key={`${nid}:${i}`}
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={5 / viewport.zoom}
+                  fill="var(--s-surface)"
+                  stroke="var(--s-accent)"
+                  strokeWidth={1.5 / viewport.zoom}
+                  pointerEvents="none"
+                />
+              ));
+            },
+          )}
+
           {remoteCursors.map((c) => (
             <g key={c.id} transform={`translate(${c.x} ${c.y})`}>
               <path d="M0,0 L0,16 L5,12 L9,19 L11,18 L7,11 L13,11 Z" fill={c.color} stroke="#fff" strokeWidth={0.6} />

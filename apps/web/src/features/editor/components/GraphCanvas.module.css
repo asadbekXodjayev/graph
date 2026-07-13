@@ -132,6 +132,11 @@
   cursor: grabbing;
 }
 
+/* Dragging an edge out of a connection port. */
+.linking {
+  cursor: crosshair;
+}
+
 .inspector {
   grid-column: 3;
   grid-row: 2;
